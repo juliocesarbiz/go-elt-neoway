@@ -1,0 +1,49 @@
+fields:
+  - name: emitente
+    type: string
+    aliases: ["emitente","Emitente","EMITENTE","﻿emitente"]   # <— adicionar "ente"
+    required: true
+
+  - name: documento
+    type: string
+    aliases: ["doc","nota","-"]                # opcional; ver null_values
+  - name: contrato
+    type: string
+  - name: categoria
+    type: string
+  - name: qtdnota
+    type: int
+    aliases: ["qtd","quantidade","qtdNota"]    # <— adicionar "qtdNota"
+  - name: fatura
+    type: string
+  - name: valor
+    type: decimal
+    locale: "pt-BR"
+  - name: data_compra
+    type: date
+    format: ["2006-01-02","02/01/2006","02-01-2006","2/1/2006","2-1-2006"]
+  - name: data_pagamento
+    type: date
+    format: ["2006-01-02","02/01/2006","02-01-2006","2/1/2006","2-1-2006"]
+
+# Trate strings vazias e hífen como nulos:
+null_values: ["", "-", " ", "  ", "\t"]
+
+# Ajuste da chave de negócio para lidar com documento ausente:
+# Opção 1: se "documento" pode mesmo ser vazio, remova-o da chave:
+business_key: ["emitente","fatura"]
+
+# Opção 2: manter "documento", mas exigir preenchimento:
+# - torne documento required: true (se o dado permitir)
+# - e corrija os registros vazios antes do load
+# business_key: ["emitente","documento","fatura"]
+
+deduplicate: true
+
+date_formats:
+  - '02/01/2006'
+  - '02-01-2006'
+  - '2/1/2006'
+  - '2-1-2006'
+versioned: true
+ 

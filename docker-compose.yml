@@ -1,0 +1,105 @@
+
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    profiles: ["ci", "app"]
+
+  # Roda testes unitários (não precisam de Postgres). Usa a imagem oficial do Go e monta o código.
+  test-unit:
+    image: golang:1.23
+    working_dir: /src
+    volumes:
+      - .:/src
+    environment:
+      PATH: /usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    command: ["/usr/local/go/bin/go", "test", "./...", "-v", "-count=1"]
+    profiles: ["ci"]
+
+  # Roda testes de integração com Postgres usando a imagem oficial do Go.
+  test-integration:
+    image: golang:1.23
+    working_dir: /src
+    volumes:
+      - .:/src
+    environment:
+      PATH: /usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      TEST_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres?sslmode=disable
+    command: ["/usr/local/go/bin/go", "test", "-tags=integration", "./internal/storage", "-v", "-count=1"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    profiles: ["ci"]
+
+  migrator:
+    build: .
+    env_file: .env
+    command: ["/app/migrator"]
+    environment:
+      LOG_FILE: ${MIGRATOR_LOG}
+    volumes:
+      - ${LOG_DIR:-./logs}:/logs
+      - ./schema:/schema
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    profiles: ["app"]
+
+  ingest:
+    build: .
+    env_file: .env
+    command: ["/app/ingest", "-input", "/data/base_ficticia_dados_prova.txt"]
+    environment:
+      LOG_FILE: ${INGEST_LOG}
+      DELIMITER: "\t"
+    volumes:
+      - ${LOG_DIR:-./logs}:/logs
+      - ./data:/data
+      - ./schema:/schema
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    restart: "no"
+    profiles: ["app"]
+
+  silver:
+    build: .
+    env_file: .env
+    command: ["/app/silver"]
+    environment:
+      LOG_FILE: ${SILVER_LOG}
+      ONE_SHOT: "1"
+    volumes:
+      - ${LOG_DIR:-./logs}:/logs
+      - ./schema:/schema
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    restart: "no"
+    profiles: ["app"]
+
+#  gold:
+#    build: .
+#    env_file: .env
+#    command: ["/app/gold"]
+#    environment:
+#      LOG_FILE: ${GOLD_LOG}
+#      ONE_SHOT: "1"
+#    volumes:
+#      - ${LOG_DIR:-./logs}:/logs
+#      - ./schema:/schema
+#    depends_on:
+#      migrator:
+#        condition: service_completed_successfully
+#    restart: "no"
+#    profiles: ["app"]
